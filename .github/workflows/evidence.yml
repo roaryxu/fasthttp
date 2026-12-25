@@ -1,0 +1,51 @@
+# Runs only in the fork, on the branch "evidence", never part of the pull request.
+# "old": the new tests on the unpatched code, expected to fail. "new": the whole suite with the patch.
+name: New tests on old and new code
+on:
+  push:
+    branches: [evidence]
+permissions:
+  contents: read
+jobs:
+  old:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: client-ambiguous-framing
+        fetch-depth: 2
+    - uses: actions/setup-go@v7
+      with:
+        go-version: 1.27.x
+    - run: |
+        git checkout HEAD~1 -- client.go header.go
+        go test -c -o /dev/null .
+        go test -timeout 120s -run 'TestHostClientClosesConnAfterAmbiguousResponse|TestResponseHeaderReadSuccess' . && exit 1 || echo "fails without the patch, as expected"
+  new:
+    strategy:
+      fail-fast: false
+      matrix:
+        go-version: [1.26.x, 1.27.x]
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: client-ambiguous-framing
+    - uses: actions/setup-go@v7
+      with:
+        go-version: ${{ matrix.go-version }}
+    - run: go test -shuffle=on ./...
+    - run: go test -race -shuffle=on ./...
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: client-ambiguous-framing
+    - uses: actions/setup-go@v7
+      with:
+        go-version: 1.27.x
+    - uses: golangci/golangci-lint-action@v10.0.0
+      with:
+        version: v2.14.0
